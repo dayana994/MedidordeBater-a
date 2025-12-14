@@ -1,0 +1,244 @@
+@page "/battery"
+@using Microsoft.Maui.Devices
+@implements IDisposable
+
+<PageTitle>Medidor de Batería</PageTitle>
+
+<div class="container-fluid py-4">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-8 col-lg-6">
+            <div class="card shadow-lg border-0">
+                <div class="card-header bg-primary text-white text-center py-4">
+                    <h2 class="mb-0">🔋 Estado de la Batería</h2>
+                </div>
+                <div class="card-body p-5">
+                    @if (batteryInitialized)
+                    {
+                        <div class="text-center mb-4">
+                            <div class="mb-3">
+                                <h3 class="@GetBatteryLevelClass() mb-2">
+                                    @batteryLevel%
+                                </h3>
+                                <div class="progress" style="height: 30px;">
+                                    <div class="progress-bar @GetProgressBarClass() progress-bar-striped progress-bar-animated" 
+                                         role="progressbar" 
+                                         style="width: @batteryLevel%"
+                                         aria-valuenow="@batteryLevel" 
+                                         aria-valuemin="0" 
+                                         aria-valuemax="100">
+                                        <span class="fw-bold">@batteryLevel%</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <div class="card bg-light border-0">
+                                    <div class="card-body">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <div>
+                                                <h5 class="card-title mb-1">Estado</h5>
+                                                <p class="card-text text-muted mb-0">Estado actual de la batería</p>
+                                            </div>
+                                            <div class="text-end">
+                                                <span class="badge @GetStatusBadgeClass() fs-6 px-3 py-2">
+                                                    @GetStatusText()
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-12">
+                                <div class="card bg-light border-0">
+                                    <div class="card-body">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <div>
+                                                <h5 class="card-title mb-1">Nivel de Batería</h5>
+                                                <p class="card-text text-muted mb-0">Porcentaje de carga disponible</p>
+                                            </div>
+                                            <div class="text-end">
+                                                <span class="fs-4 fw-bold @GetBatteryLevelClass()">
+                                                    @batteryLevel%
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-12">
+                                <div class="card bg-light border-0">
+                                    <div class="card-body">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <div>
+                                                <h5 class="card-title mb-1">Fuente de Energía</h5>
+                                                <p class="card-text text-muted mb-0">Origen de la alimentación</p>
+                                            </div>
+                                            <div class="text-end">
+                                                <span class="badge bg-info fs-6 px-3 py-2">
+                                                    @GetPowerSourceText()
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-4 text-center">
+                            <small class="text-muted">
+                                ⏱️ Última actualización: @lastUpdateTime.ToString("HH:mm:ss")
+                            </small>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-center py-5">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                            <p class="mt-3 text-muted">Obteniendo información de la batería...</p>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private double batteryLevel = 0;
+    private BatteryState batteryState = BatteryState.Unknown;
+    private BatteryPowerSource powerSource = BatteryPowerSource.Unknown;
+    private DateTime lastUpdateTime = DateTime.Now;
+    private System.Threading.Timer? updateTimer;
+    private bool batteryInitialized = false;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        InitializeBattery();
+    }
+
+    private void InitializeBattery()
+    {
+        UpdateBatteryInfo();
+        
+        // Usar un timer para actualizar periódicamente la información de la batería
+        updateTimer = new System.Threading.Timer(_ => 
+        {
+            UpdateBatteryInfo();
+            InvokeAsync(StateHasChanged);
+        }, null, TimeSpan.Zero, TimeSpan.FromSeconds(2));
+    }
+
+    private void UpdateBatteryInfo()
+    {
+        try
+        {
+            // Usar reflexión para acceder a Battery.Default de forma segura
+            var batteryType = typeof(Microsoft.Maui.Devices.Battery);
+            var defaultProperty = batteryType.GetProperty("Default", 
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            
+            if (defaultProperty != null)
+            {
+                var batteryInstance = defaultProperty.GetValue(null) as IBattery;
+                if (batteryInstance != null)
+                {
+                    batteryLevel = Math.Round(batteryInstance.ChargeLevel * 100, 0);
+                    batteryState = batteryInstance.State;
+                    powerSource = batteryInstance.PowerSource;
+                    lastUpdateTime = DateTime.Now;
+                    batteryInitialized = true;
+                    return;
+                }
+            }
+            
+            // Si no se puede acceder, establecer valores por defecto
+            batteryInitialized = false;
+        }
+        catch
+        {
+            batteryInitialized = false;
+        }
+    }
+
+    private string GetStatusText()
+    {
+        return batteryState switch
+        {
+            BatteryState.Charging => "Cargando",
+            BatteryState.Discharging => "Descargando",
+            BatteryState.Full => "Completa",
+            BatteryState.NotCharging => "No Cargando",
+            BatteryState.NotPresent => "No Presente",
+            _ => "Desconocido"
+        };
+    }
+
+    private string GetStatusBadgeClass()
+    {
+        return batteryState switch
+        {
+            BatteryState.Charging => "bg-success",
+            BatteryState.Discharging => "bg-warning",
+            BatteryState.Full => "bg-info",
+            BatteryState.NotCharging => "bg-secondary",
+            BatteryState.NotPresent => "bg-danger",
+            _ => "bg-secondary"
+        };
+    }
+
+    private string GetPowerSourceText()
+    {
+        return powerSource switch
+        {
+            BatteryPowerSource.AC => "Corriente Alterna (AC)",
+            BatteryPowerSource.Battery => "Batería",
+            BatteryPowerSource.Usb => "USB",
+            BatteryPowerSource.Wireless => "Inalámbrico",
+            _ => "Desconocido"
+        };
+    }
+
+    private string GetBatteryLevelClass()
+    {
+        if (batteryLevel < 20)
+        {
+            return "text-danger";
+        }
+        else if (batteryLevel < 50)
+        {
+            return "text-warning";
+        }
+        else
+        {
+            return "text-success";
+        }
+    }
+
+    private string GetProgressBarClass()
+    {
+        if (batteryLevel < 20)
+        {
+            return "bg-danger";
+        }
+        else if (batteryLevel < 50)
+        {
+            return "bg-warning";
+        }
+        else
+        {
+            return "bg-success";
+        }
+    }
+
+    public void Dispose()
+    {
+        updateTimer?.Dispose();
+    }
+}
